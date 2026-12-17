@@ -11,6 +11,4 @@ headless = false  # Disabled for testing
 
 rtc_time_base = "UTC"
 
-artifact_version = "1.0.0"
-
 ssh_timeout="5m"

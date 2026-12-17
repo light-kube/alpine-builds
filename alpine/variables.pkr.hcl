@@ -173,10 +173,11 @@ variable "boot_wait" {
   default     = "10s"
 }
 
-# variable "boot_command" {
-#   type = list(string)
-#   description = "List of commands to be execute once VM is up"
-# }
+variable "skip_export" {
+  type        = bool
+  description = "This flag controls the export the ova file"
+  default     = false
+}
 
 variable "communicator" {
   type        = string
@@ -194,7 +195,7 @@ variable "ssh_password" {
   type        = string
   description = "Communicator user password"
   sensitive   = true
-  default     = env("ALPINE_ROOT_PASSWORD")
+  default = env("ALPINE_ROOT_PASSWORD")
 }
 
 variable "ssh_timeout" {
@@ -220,7 +221,7 @@ variable "vm_password" {
   type        = string
   description = "Password for the non-root admin user"
   sensitive   = true
-  default     = env("VM_PASSWORD")
+  default = env("VM_PASSWORD")
 }
 
 ### Answer file variables
@@ -257,7 +258,7 @@ variable "sa_apk_opt" {
 variable "sa_root_password" {
   type        = string
   description = "[setup-alpine] Configure Root password"
-  default     = env("ALPINE_ROOT_PASSWORD")
+  default = env("ALPINE_ROOT_PASSWORD")
 }
 
 variable "sa_user_opt" {
