@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+
+gitleaks dir -v . -f json -r .

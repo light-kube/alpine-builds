@@ -1,0 +1,10 @@
+.idea
+.claude
+.DS_Store
+
+*/log
+*/output
+*/*/iso
+
+*.log
+gitleaks-report.json

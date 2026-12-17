@@ -1,0 +1,18 @@
+os_arch      = "aarch64"
+iso_url      = "3.25.1/iso/alpine-virt-3.25.1-aarch64.iso"
+iso_checksum = "sha256:cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd"
+
+# Answer file template variables
+sa_keymap_opt="us us"
+sa_hostname_opt="alpine-build"
+sa_dev_manager_opt="mdev"
+sa_tz_opt="-z UTC"
+sa_proxy_opt="none"
+sa_apk_opt="-1 -c"
+sa_user_opt="none"
+# sa_user_opt="-a -u -g audio,input,video,netdev -f kubernetes kube"
+sa_ssh_opt="openssh"
+sa_ntp_opt="chrony"
+sa_disk_opt="none"
+sa_media_mount_opt="none"
+sa_apk_cache_opt="none"
