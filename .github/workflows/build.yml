@@ -1,10 +1,14 @@
 name: Build VM Images
 
 on:
-  push:
-    branches: ['**']
   pull_request:
-    branches: [main]
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - closed
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -93,3 +97,22 @@ jobs:
           files: |
             alpine/output/**/*.ova
             alpine/output/**/*.ova.sha256
+
+      # ── Cleanup (always, critical for self-hosted runners) ─────────────
+      - name: Cleanup build artifacts
+        if: always()
+        run: |
+          echo "::group::Cleaning up VirtualBox VMs"
+          VBoxManage list vms 2>/dev/null | grep -o '"packer-[^"]*"' | tr -d '"' | while read -r vm; do
+            echo "Removing VM: ${vm}"
+            VBoxManage unregistervm "${vm}" --delete 2>/dev/null || true
+          done
+          echo "::endgroup::"
+
+          echo "::group::Build output listing"
+          ls -Rl alpine/output 2>/dev/null || echo "No output directory found"
+          echo "::endgroup::"
+
+          echo "::group::Removing build output and logs"
+          rm -rf alpine/output alpine/log
+          echo "::endgroup::"
