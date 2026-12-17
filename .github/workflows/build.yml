@@ -1,0 +1,118 @@
+name: Build VM Images
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - closed
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ALPINE_VERSION: '3.25.1'
+  GIT_DEFAULT_HASH: sha256       # repo uses SHA-256 object format
+
+jobs:
+  build:
+    name: Packer Build
+    runs-on: ["macOS", "local"]
+    permissions:
+      contents: write          # needed for gh-release to create tags + releases
+    steps:
+#      - name: Install SHA-256 capable Git
+#        run: |
+#          brew install git
+#          echo "$(brew --prefix git)/bin" >> "$GITHUB_PATH"
+#          git --version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # full history so the action can read version tags
+
+      - name: Detect Release Type from PR Labels
+        id: release-type
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Extract PR number from the merge/squash commit message
+          #   merge commit  → "Merge pull request #42 from ..."
+          #   squash merge  → "Some title (#42)"
+          pr_number=$(git log -1 --pretty=%s | grep -oE '#[0-9]+' | head -n1 | tr -d '#')
+
+          if [[ -z "$pr_number" ]]; then
+            echo "ℹ️ No PR number in commit message, defaulting to minor"
+            exit 0
+          fi
+
+          # Query the PR object directly — labels are preserved after merge
+          label=$(gh pr view "$pr_number" --json labels --jq '.labels[].name' \
+            | grep -E '^(major|minor|patch)$' \
+            | head -n1)
+
+          if [[ -n "$label" ]]; then
+            echo "type=${label}" >> "$GITHUB_OUTPUT"
+            echo "✅ Release type from PR #${pr_number} label: ${label}"
+          else
+            echo "ℹ️ PR #${pr_number} has no version label, defaulting to minor"
+          fi
+
+      - name: Build VM Images
+        id: build
+        uses: ./.github/actions/packer-build
+        with:
+          working-directory: alpine
+          version: ${{ env.ALPINE_VERSION }}
+          skip-export: ${{ github.ref != 'refs/heads/main' }}
+          release-type: ${{ steps.release-type.outputs.type || 'minor' }}
+          alpine-root-password: ${{ secrets.ALPINE_ROOT_PASSWORD }}
+          vm-password: ${{ secrets.VM_PASSWORD }}
+
+      # ── Release (main only) ───────────────────────────────────────────
+      - name: Upload OVA Artifacts
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-images
+          path: |
+            alpine/output/**/*.ova
+            alpine/output/**/*.ova.sha256
+          retention-days: 5
+
+      - name: Create GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.build.outputs.artifact-version }}
+          name: v${{ steps.build.outputs.artifact-version }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            alpine/output/**/*.ova
+            alpine/output/**/*.ova.sha256
+
+      # ── Cleanup (always, critical for self-hosted runners) ─────────────
+      - name: Cleanup build artifacts
+        if: always()
+        run: |
+          echo "::group::Cleaning up VirtualBox VMs"
+          VBoxManage list vms 2>/dev/null | grep -o '"packer-[^"]*"' | tr -d '"' | while read -r vm; do
+            echo "Removing VM: ${vm}"
+            VBoxManage unregistervm "${vm}" --delete 2>/dev/null || true
+          done
+          echo "::endgroup::"
+
+          echo "::group::Build output listing"
+          ls -Rl alpine/output 2>/dev/null || echo "No output directory found"
+          echo "::endgroup::"
+
+          echo "::group::Removing build output and logs"
+          rm -rf alpine/output alpine/log
+          echo "::endgroup::"

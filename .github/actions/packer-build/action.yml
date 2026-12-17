@@ -1,0 +1,178 @@
+name: 'Packer VirtualBox Build'
+description: 'Build VM images using Packer with VirtualBox on macOS Apple Silicon runners'
+
+inputs:
+  working-directory:
+    description: 'Directory containing the Packer template files'
+    required: true
+  version:
+    description: 'Alpine Linux ISO version (e.g., 3.25.1)'
+    required: true
+  skip-export:
+    description: 'Skip OVA export (true for validation-only builds on non-release branches)'
+    required: false
+    default: 'false'
+  alpine-root-password:
+    description: 'Root password for the Alpine setup'
+    required: true
+  vm-password:
+    description: 'Password for the non-root admin user'
+    required: true
+  release-type:
+    description: 'Semver segment to bump: major, minor, or patch (only used for release builds)'
+    required: false
+    default: 'minor'
+  iso-download-url:
+    description: >
+      Override the Alpine ISO download URL.
+      Defaults to the official Alpine Linux CDN based on the version input.
+    required: false
+    default: ''
+
+outputs:
+  output-directory:
+    description: 'Absolute path to the directory containing build artifacts (OVA + SHA256 files)'
+    value: ${{ steps.build.outputs.output-dir }}
+  artifact-version:
+    description: 'Calculated artifact version (from git tags, starting at 1.0.0)'
+    value: ${{ steps.version.outputs.artifact-version }}
+
+runs:
+  using: 'composite'
+  steps:
+    # ── Install toolchain ──────────────────────────────────────────────
+    - name: Install VirtualBox
+      shell: bash
+      run: |
+        echo "::group::Installing VirtualBox"
+        # brew install --cask virtualbox
+        VBoxManage --version
+        echo "::endgroup::"
+
+    - name: Install Packer
+      shell: bash
+      run: |
+        echo "::group::Installing Packer"
+        # brew tap hashicorp/tap
+        # brew install hashicorp/tap/packer
+        packer version
+        echo "::endgroup::"
+
+    # ── Fetch ISO (gitignored) ─────────────────────────────────────────
+    - name: Download Alpine ISO
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        version="${{ inputs.version }}"
+        major_minor="${version%.*}"
+        arch="aarch64"
+        iso_filename="alpine-virt-${version}-${arch}.iso"
+        iso_dir="${version}/iso"
+
+        mkdir -p "${iso_dir}"
+
+        if [[ -n "${{ inputs.iso-download-url }}" ]]; then
+          download_url="${{ inputs.iso-download-url }}"
+        else
+          download_url="https://dl-cdn.alpinelinux.org/alpine/v${major_minor}/releases/${arch}/${iso_filename}"
+        fi
+
+        echo "Downloading ISO from: ${download_url}"
+        curl -fSL --retry 3 --retry-delay 5 \
+          -o "${iso_dir}/${iso_filename}" "${download_url}"
+        echo "ISO downloaded: ${iso_dir}/${iso_filename} ($(du -h "${iso_dir}/${iso_filename}" | cut -f1))"
+
+    # ── Calculate artifact version from git tags ─────────────────────────
+    - name: Calculate Artifact Version
+      id: version
+      shell: bash
+      run: |
+        release_type="${{ inputs.release-type }}"
+        latest_tag=$(git tag -l 'v*' --sort=-version:refname | head -n1)
+
+        if [[ -z "$latest_tag" ]]; then
+          version="1.0.0"
+        else
+          current="${latest_tag#v}"
+          IFS='.' read -r major minor patch <<< "$current"
+
+          case "$release_type" in
+            major) version="$((major + 1)).0.0" ;;
+            minor) version="${major}.$((minor + 1)).0" ;;
+            patch) version="${major}.${minor}.$((patch + 1))" ;;
+            *)     echo "::error::Unknown release-type '${release_type}'. Must be major, minor, or patch."; exit 1 ;;
+          esac
+        fi
+
+        # Feature branches: append short commit hash (e.g. 1.1.0-a3b4c5d)
+        if [[ "${{ inputs.skip-export }}" == "true" ]]; then
+          short_hash=$(git rev-parse --short HEAD)
+          version="${version}-${short_hash}"
+        fi
+
+        echo "artifact-version=${version}" >> "$GITHUB_OUTPUT"
+        echo "✅ Artifact version: ${version} (release-type: ${release_type}, latest tag: ${latest_tag:-none})"
+
+    # ── Packer init + validate + build ─────────────────────────────────
+    - name: Packer Init
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: packer init .
+
+    - name: Packer Validate
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ALPINE_ROOT_PASSWORD: ${{ inputs.alpine-root-password }}
+        VM_PASSWORD: ${{ inputs.vm-password }}
+        ALPINE_ISO_VERSION: ${{ inputs.version }}
+      run: |
+        packer validate \
+          -var-file="${{ inputs.version }}/variable.pkrvars.hcl" \
+          -var "artifact_version=${{ steps.version.outputs.artifact-version }}" \
+          .
+
+    - name: Packer Build
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ALPINE_ROOT_PASSWORD: ${{ inputs.alpine-root-password }}
+        VM_PASSWORD: ${{ inputs.vm-password }}
+        ALPINE_ISO_VERSION: ${{ inputs.version }}
+      run: |
+        skip_export_arg=""
+        if [[ "${{ inputs.skip-export }}" == "true" ]]; then
+          skip_export_arg="-var skip_export=true"
+        fi
+
+        parallel_builds=$(grep -c 'source "virtualbox-iso"' sources.pkr.hcl)
+
+        artifact_version="${{ steps.version.outputs.artifact-version }}"
+
+        echo "::group::Packer Build (v${artifact_version}, parallel-builds=${parallel_builds}, skip-export=${{ inputs.skip-export }})"
+        packer build -force \
+          -parallel-builds="${parallel_builds}" \
+          -var-file="${{ inputs.version }}/variable.pkrvars.hcl" \
+          -var "artifact_version=${artifact_version}" \
+          -var "headless=true" \
+          ${skip_export_arg} \
+          .
+        echo "::endgroup::"
+
+        echo "output-dir=${PWD}/output" >> "$GITHUB_OUTPUT"
+
+    # ── Post-build: SHA256 checksums ───────────────────────────────────
+    - name: Generate SHA256 Checksums
+      if: inputs.skip-export != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        echo "::group::Generating SHA256 checksums"
+        shopt -s globstar nullglob
+        for ova in output/**/*.ova; do
+          checksum="sha256:$(shasum -a 256 "${ova}" | cut -d' ' -f1)"
+          echo -n "${checksum}" > "${ova}.sha256"
+          echo "✅ ${ova##*/} → ${checksum}"
+        done
+        echo "::endgroup::"

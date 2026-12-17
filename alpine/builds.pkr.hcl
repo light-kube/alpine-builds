@@ -11,7 +11,7 @@ build {
     scripts = [
       "${path.root}/scripts/init.sh"
     ]
-    execute_command = "chmod +x '{{ .Path }}' && /bin/sh -c '{{ .Path }}'"
+    execute_command = "chmod +x '{{ .Path }}' && {{.Vars}} /bin/sh -c '{{ .Path }}'"
   }
 
   # --- Kubernetes dual-stack provisioning scripts ---
@@ -32,7 +32,7 @@ build {
       "${path.root}/scripts/alkube/60-services.sh",
       "${path.root}/scripts/alkube/100-cleanup.sh"
     ]
-    execute_command = "chmod +x '{{ .Path }}' && /bin/sh -c '{{ .Path }}'"
+    execute_command = "chmod +x '{{ .Path }}' && {{.Vars}} /bin/sh -c '{{ .Path }}'"
   }
 
   # --- Envoy Gateway node provisioning scripts ---
@@ -55,7 +55,7 @@ build {
       "${path.root}/scripts/alkube/60-services.sh",
       "${path.root}/scripts/alkube/100-cleanup.sh"
     ]
-    execute_command = "chmod +x '{{ .Path }}' && /bin/sh -c '{{ .Path }}'"
+    execute_command = "chmod +x '{{ .Path }}' && {{.Vars}} /bin/sh -c '{{ .Path }}'"
   }
 
   # --- DNS (BIND9) provisioning scripts ---
@@ -73,7 +73,7 @@ build {
       "${path.root}/scripts/dns/30-services.sh",
       "${path.root}/scripts/dns/100-cleanup.sh"
     ]
-    execute_command = "chmod +x '{{ .Path }}' && /bin/sh -c '{{ .Path }}'"
+    execute_command = "chmod +x '{{ .Path }}' && {{.Vars}} /bin/sh -c '{{ .Path }}'"
   }
 
   # --- Shared cleanup (runs last for all builds) ---
@@ -81,6 +81,6 @@ build {
     scripts = [
       "${path.root}/scripts/cleanup.sh"
     ]
-    execute_command = "chmod +x '{{ .Path }}' && /bin/sh -c '{{ .Path }}'"
+    execute_command = "chmod +x '{{ .Path }}' && {{.Vars}} /bin/sh -c '{{ .Path }}'"
   }
 }
