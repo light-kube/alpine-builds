@@ -17,15 +17,15 @@ env:
 jobs:
   build:
     name: Packer Build
-    runs-on: macos-15          # Apple Silicon (M-series) public runner
+    runs-on: ["macOS", "local"]
     permissions:
       contents: write          # needed for gh-release to create tags + releases
     steps:
-      - name: Install SHA-256 capable Git
-        run: |
-          brew install git
-          echo "$(brew --prefix git)/bin" >> "$GITHUB_PATH"
-          git --version
+#      - name: Install SHA-256 capable Git
+#        run: |
+#          brew install git
+#          echo "$(brew --prefix git)/bin" >> "$GITHUB_PATH"
+#          git --version
 
       - name: Checkout
         uses: actions/checkout@v4
