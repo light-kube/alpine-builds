@@ -8,3 +8,5 @@
 
 *.log
 gitleaks-report.json
+
+.venv
