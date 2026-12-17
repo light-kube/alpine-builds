@@ -20,6 +20,12 @@ jobs:
     permissions:
       contents: write          # needed for gh-release to create tags + releases
     steps:
+      - name: Install SHA-256 capable Git
+        run: |
+          brew install git
+          echo "$(brew --prefix git)/bin" >> "$GITHUB_PATH"
+          git --version
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
