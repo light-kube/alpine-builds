@@ -45,7 +45,7 @@ runs:
       shell: bash
       run: |
         echo "::group::Installing VirtualBox"
-#        brew install --cask virtualbox
+        # brew install --cask virtualbox
         VBoxManage --version
         echo "::endgroup::"
 
@@ -53,8 +53,8 @@ runs:
       shell: bash
       run: |
         echo "::group::Installing Packer"
-#        brew tap hashicorp/tap
-#        brew install hashicorp/tap/packer
+        # brew tap hashicorp/tap
+        # brew install hashicorp/tap/packer
         packer version
         echo "::endgroup::"
 
